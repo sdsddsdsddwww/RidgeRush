@@ -1,0 +1,34 @@
+Background Music Credits / 背景音乐来源与许可
+================================================
+
+All three background music tracks are real recorded/arranged music obtained
+from the open asset library OpenGameArt.org, released under Creative Commons
+Zero 1.0 Universal (CC0 1.0 Public Domain Dedication):
+https://creativecommons.org/publicdomain/zero/1.0/
+CC0 requires no attribution; the credits below are provided as a courtesy.
+
+1. Menu music — assets/audio/bgm_menu.ogg
+   Title:  Children's March Theme
+   Author: Cleyton Kauffman (https://soundcloud.com/cleytonkauffman)
+   Source: https://opengameart.org/content/childrens-march-theme
+   License: CC0 1.0 (Creative Commons Zero)
+   Instruments: trombone, flute, snare, drums — upbeat cartoon march, 1:04,
+   loops seamlessly.
+
+2. Preparation music — assets/audio/bgm_prep.ogg
+   Title:  Espionage
+   Author: brandon75689 (submitted by HaelDB)
+   Source: https://opengameart.org/content/espionage
+   License: CC0 1.0 (also offered under OGA-BY 3.0)
+   Loopable slow stealth track.
+
+3. Chase music — assets/audio/bgm_chase.ogg
+   Title:  Fast Cheerful punk rock lo-fi
+   Author: annandistance
+   Source: https://opengameart.org/content/fast-cheerful-punk-rock-lo-fi
+   License: CC0 1.0
+   Fast cheerful punk-rock track used for the chase.
+
+The short gameplay sound effects (sfx_*.wav) are synthesized locally by
+tools/generate_assets.py and are not background music.
+The pixel font is Fusion Pixel Font (OFL 1.1), see assets/fonts/OFL.txt.
