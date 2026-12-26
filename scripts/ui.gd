@@ -20,6 +20,21 @@ const SPORT_COLORS := {
 	"wingsuit": Color("ff3e8a"),
 }
 const SPORT_KEYS := {"ski": "1", "bike": "2", "wingsuit": "3"}
+## GamRef-style design tokens: one palette / radius / spacing scale across menu, HUD and settlement.
+const TOKENS := {
+	"surface": Color("0b1124"),
+	"surface_hi": Color("141d38"),
+	"text": Color("fff7ea"),
+	"text_dim": Color(1, 1, 1, 0.72),
+	"gold": Color("ffd23f"),
+	"radius": 22,
+	"margin": 34,
+}
+const DEFAULT_THRESHOLDS := {
+	"ski": [2200.0, 6500.0, 13000.0],
+	"bike": [2200.0, 6500.0, 13000.0],
+	"wingsuit": [1800.0, 5200.0, 10500.0],
+}
 
 var _font: FontFile
 var _num_font: FontFile
@@ -52,6 +67,9 @@ var hud_center: Label
 var hud_dash_bar: ProgressBar
 var hud_dash_label: Label
 var hud_keys: Label
+var hud_star_track: StarTrack
+var hud_next_star: Label
+var _hud_time := 0.0
 var _center_tween: Tween
 
 # results
@@ -64,6 +82,10 @@ var results_hint: Label
 var results_badge: Label
 var results_panel: PanelContainer
 var results_header: Label
+var results_star_track: StarTrack
+var results_next_star: Label
+var b_retry: Button
+var b_menu: Button
 
 var shown_sound_cb: Callable
 
@@ -109,7 +131,8 @@ func _lbl(text: String, fsize: int, col: Color = Color.WHITE, shadow: bool = fal
 
 func _glass(accent: Color, radius: int = 22, bg_alpha: float = 0.62, border_alpha: float = 0.34, margin_h: int = 26, margin_v: int = 16) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.045, 0.065, 0.15, bg_alpha)
+	var surf: Color = TOKENS["surface"]
+	sb.bg_color = Color(surf.r, surf.g, surf.b, bg_alpha)
 	sb.set_corner_radius_all(radius)
 	sb.border_color = Color(accent.r, accent.g, accent.b, border_alpha)
 	sb.set_border_width_all(2)
@@ -480,7 +503,8 @@ func refresh_menu(progress: Dictionary) -> void:
 		if card_bests.has(kind):
 			var entry: Dictionary = card_bests[kind]
 			(entry["stars"] as StarRow).set_filled(stars, true)
-			(entry["label"] as Label).text = "最佳 %d 分" % best if best > 0 else "尚未挑战"
+			var th: Array = DEFAULT_THRESHOLDS.get(kind, [2200.0, 6500.0, 13000.0])
+			(entry["label"] as Label).text = "最佳 %d 分" % best if best > 0 else "目标 %s 分起 ★" % _thousands(int(th[0]))
 	if menu_total_label != null:
 		menu_total_label.text = "★  累计星数  %d / 9" % total
 
@@ -498,7 +522,7 @@ func show_menu() -> void:
 	results.visible = false
 
 
-func show_hud(kind: String) -> void:
+func show_hud(kind: String, thresholds: Array = []) -> void:
 	menu.visible = false
 	results.visible = false
 	hud.visible = true
@@ -510,6 +534,12 @@ func show_hud(kind: String) -> void:
 	hud_score.text = "0"
 	hud_stars.set_filled(0, true)
 	hud_combo.text = ""
+	_hud_time = 0.0
+	hud_keys.modulate.a = 1.0
+	hud_star_track.thresholds = thresholds if not thresholds.is_empty() else DEFAULT_THRESHOLDS.get(kind, DEFAULT_THRESHOLDS["ski"])
+	hud_star_track.score = 0.0
+	hud_star_track.queue_redraw()
+	hud_next_star.text = "距 1★ 还差 %s" % _thousands(int(hud_star_track.thresholds[0]))
 	hud_progress.accent = accent
 	hud_progress.progress = 0.0
 	hud_progress.queue_redraw()
@@ -570,7 +600,7 @@ func _build_hud() -> void:
 	tr.offset_left = -372
 	tr.offset_right = -34
 	tr.offset_top = 26
-	tr.offset_bottom = 186
+	tr.offset_bottom = 228
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(tr)
 	var trv := VBoxContainer.new()
@@ -595,13 +625,21 @@ func _build_hud() -> void:
 	hud_stars = _make_stars(32, 0)
 	swrap.add_child(hud_stars)
 
+	# GamRef HUD pattern: key reward goal stays pinned with the score, never in a separate popup
+	hud_star_track = StarTrack.new()
+	hud_star_track.custom_minimum_size = Vector2(300, 30)
+	trv.add_child(hud_star_track)
+	hud_next_star = _lbl("距 1★ 还差 2,200", 17, Color(1, 1, 1, 0.78))
+	hud_next_star.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	trv.add_child(hud_next_star)
+
 	# trick feed (right)
 	hud_feed = VBoxContainer.new()
 	hud_feed.anchor_left = 1.0
 	hud_feed.anchor_right = 1.0
 	hud_feed.offset_left = -430
 	hud_feed.offset_right = -36
-	hud_feed.offset_top = 204
+	hud_feed.offset_top = 244
 	hud_feed.offset_bottom = 560
 	hud_feed.alignment = BoxContainer.ALIGNMENT_BEGIN
 	hud_feed.add_theme_constant_override("separation", 4)
@@ -714,6 +752,19 @@ func _process(delta: float) -> void:
 		elif hud_score.text != _thousands(int(hud_score_target)):
 			hud_score_shown = hud_score_target
 			hud_score.text = _thousands(int(hud_score_target))
+		# contextual shell: key hints fade once the player is in the flow
+		_hud_time += delta
+		if _hud_time > 9.0 and hud_keys.modulate.a > 0.28:
+			hud_keys.modulate.a = max(0.28, hud_keys.modulate.a - delta * 0.9)
+
+
+func _next_star_text(score: int, th: Array) -> String:
+	if th.is_empty():
+		return ""
+	for i in th.size():
+		if score < float(th[i]):
+			return "距 %d★ 还差 %s" % [i + 1, _thousands(int(float(th[i]) - score))]
+	return "三星达成 · 刷新你的纪录！"
 
 
 func _thousands(n: int) -> String:
@@ -750,6 +801,11 @@ func update_hud(d: Dictionary) -> void:
 	hud_dash_bar.value = float(d.get("dash_ratio", 1.0)) * 100.0
 	var active: bool = bool(d.get("dash_active", false))
 	(hud_dash_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color("ff7a1a") if active else Color("ffd23f")
+	var th: Array = d.get("thresholds", hud_star_track.thresholds)
+	hud_star_track.thresholds = th
+	hud_star_track.score = float(d.get("score", 0))
+	hud_star_track.queue_redraw()
+	hud_next_star.text = _next_star_text(int(d.get("score", 0)), th)
 
 
 func _fmt_time(t: float) -> String:
@@ -851,7 +907,7 @@ func _build_results() -> void:
 	results.add_child(results_panel)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 4)
 	results_panel.add_child(v)
 
 	results_header = _lbl("RIDGE RUSH  ·  挑战完成", 22, Color("ffd76a"))
@@ -876,6 +932,14 @@ func _build_results() -> void:
 	results_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(results_score)
 
+	# GamRef settlement pattern: stars before loot, reward progress visible before CTA
+	results_star_track = StarTrack.new()
+	results_star_track.custom_minimum_size = Vector2(620, 38)
+	v.add_child(results_star_track)
+	results_next_star = _lbl("", 22, Color("ffd76a"))
+	results_next_star.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(results_next_star)
+
 	results_breakdown = VBoxContainer.new()
 	results_breakdown.add_theme_constant_override("separation", 2)
 	v.add_child(results_breakdown)
@@ -885,17 +949,18 @@ func _build_results() -> void:
 	v.add_child(results_hint)
 
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 14)
+	spacer.custom_minimum_size = Vector2(0, 8)
 	v.add_child(spacer)
 
+	# primary CTA dominates; switching sport is clearly secondary (GamRef: retry never competes)
 	var btns := HBoxContainer.new()
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	btns.add_theme_constant_override("separation", 22)
+	btns.add_theme_constant_override("separation", 20)
 	v.add_child(btns)
-	var b_retry := _make_button("再来一次  ⏎", Color("ff7a1a"), true)
+	b_retry = _make_button("再来一次  ⏎", Color("ff7a1a"), true, Vector2(350, 68))
 	b_retry.pressed.connect(func() -> void: retry_pressed.emit())
 	btns.add_child(b_retry)
-	var b_menu := _make_button("换个项目  Esc", Color("ffffff"), false)
+	b_menu = _make_button("换个项目  Esc", Color("ffffff"), false, Vector2(268, 60))
 	b_menu.pressed.connect(func() -> void: menu_pressed.emit())
 	btns.add_child(b_menu)
 
@@ -924,13 +989,23 @@ func show_results(data: Dictionary) -> void:
 	var stars: int = int(data.get("stars", 0))
 	results_stars.set_filled(0, true)
 	results_stars.pulse_idx = -1
-	results_score.text = _thousands(int(data.get("score", 0)))
+	var score: int = int(data.get("score", 0))
+	results_score.text = _thousands(score)
+	var th: Array = data.get("thresholds", DEFAULT_THRESHOLDS.get(kind, DEFAULT_THRESHOLDS["ski"]))
+	results_star_track.thresholds = th
+	results_star_track.score = float(score)
+	results_star_track.queue_redraw()
+	results_next_star.text = _next_star_text(score, th)
+	if b_retry != null:
+		var accent_fg := Color("0c1226") if accent != SPORT_COLORS["wingsuit"] else Color.WHITE
+		b_retry.add_theme_color_override("font_color", accent_fg)
+		b_retry.add_theme_color_override("font_hover_color", accent_fg)
+		b_retry.add_theme_color_override("font_pressed_color", accent_fg)
 	results_badge.text = "★ 新纪录！" if bool(data.get("new_best", false)) else ""
 	results_badge.add_theme_color_override("font_color", Color("ffd76a"))
 
 	for c in results_breakdown.get_children():
 		c.queue_free()
-	var score: int = int(data.get("score", 0))
 	var trick_pts: int = int(data.get("tricks", 0))
 	var ring_pts: int = int(data.get("rings", 0))
 	var prox: int = int(data.get("prox", 0))
@@ -946,7 +1021,9 @@ func show_results(data: Dictionary) -> void:
 	sep.custom_minimum_size = Vector2(0, 2)
 	results_breakdown.add_child(sep)
 	results_breakdown.add_child(_row("历史最佳", "%s 分" % _thousands(int(data.get("best", score))), Color(1, 1, 1, 0.86)))
-	results_hint.text = str(data.get("next_hint", ""))
+	# one reward-goal beat only: avoid repeating the same "next star" line twice
+	results_hint.text = ""
+	results_hint.visible = false
 
 	# pop animation
 	results_panel.modulate.a = 0.0
@@ -1083,3 +1160,53 @@ class ProgressTrack extends Control:
 		if f != null:
 			draw_string(f, Vector2(bx, 15.0), "起点", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.68))
 			draw_string(f, Vector2(bx, size.y - 1.0), "终点", HORIZONTAL_ALIGNMENT_RIGHT, bw, 16, Color(1, 1, 1, 0.68))
+
+
+## GamRef pattern: pinned reward-progress track with explicit star milestones.
+class StarTrack extends Control:
+	var thresholds: Array = [2200.0, 6500.0, 13000.0]
+	var score := 0.0
+	var gold := Color("ffd23f")
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var bx := 6.0
+		var bw: float = max(40.0, size.x - 12.0)
+		var cy: float = size.y * 0.5
+		var bh := 8.0
+		var max_v: float = 1.0
+		if thresholds.size() > 0:
+			max_v = max(1.0, float(thresholds[thresholds.size() - 1]))
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(1, 1, 1, 0.14)
+		bg.set_corner_radius_all(4)
+		draw_style_box(bg, Rect2(bx, cy - bh * 0.5, bw, bh))
+		var ratio: float = clamp(score / max_v, 0.0, 1.0)
+		if ratio > 0.005:
+			var fill := StyleBoxFlat.new()
+			fill.bg_color = Color(gold.r, gold.g, gold.b, 0.92)
+			fill.set_corner_radius_all(4)
+			draw_style_box(fill, Rect2(bx, cy - bh * 0.5, bw * ratio, bh))
+		# milestone ticks + star markers (dark outline keeps them legible on the gold fill)
+		var r_out: float = min(12.0, size.y * 0.38)
+		for i in thresholds.size():
+			var t: float = clamp(float(thresholds[i]) / max_v, 0.0, 1.0)
+			var mx: float = bx + bw * t
+			var earned: bool = score >= float(thresholds[i])
+			draw_line(Vector2(mx, cy - r_out - 2.0), Vector2(mx, cy + r_out + 2.0), Color(1, 1, 1, 0.28 if not earned else 0.65), 1.5)
+			var pts := StarRow.star_points(Vector2(mx, cy), r_out, r_out * 0.46)
+			if earned:
+				draw_colored_polygon(pts, gold)
+				var edge := PackedVector2Array(pts)
+				edge.append(pts[0])
+				draw_polyline(edge, Color(0.08, 0.10, 0.22, 0.85), 2.0, true)
+			else:
+				draw_colored_polygon(pts, Color(1, 1, 1, 0.28))
+				var outline := PackedVector2Array(pts)
+				outline.append(pts[0])
+				draw_polyline(outline, Color(1, 1, 1, 0.65), 1.5, true)
+		# current score marker
+		var px: float = bx + bw * ratio
+		draw_circle(Vector2(px, cy), 4.0, Color.WHITE)

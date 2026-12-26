@@ -456,7 +456,7 @@ func start_sport(kind: String) -> void:
 	_connect_rider()
 	_snap_cam()
 	_attach_effects()
-	ui.show_hud(kind)
+	ui.show_hud(kind, course.thresholds)
 	_play_bgm(kind)
 	ui.show_countdown("3", Color.WHITE)
 	sfx("beep", 0.7, 1.0)
@@ -676,6 +676,7 @@ func _on_finished_run() -> void:
 		"tricks": trick_pts,
 		"rings": ring_pts,
 		"prox": prox_pts,
+		"thresholds": th,
 		"next_hint": next_hint,
 	}
 	state = "results"
@@ -851,4 +852,5 @@ func _update_hud() -> void:
 		"gates": gate_ratios,
 		"dash_ratio": dash_ratio,
 		"dash_active": (rider.dash_t > 0.0) or (rider.roll_t >= 0.0),
+		"thresholds": course.thresholds,
 	})

@@ -70,6 +70,17 @@ E:\GODOT\RidgeRush
 └─ docs/shots/                  最新回归截图
 ```
 
+## UI 设计参考（GamRef MCP）
+
+UI 遵循 [GamRef](https://gamref.com/mcp) 的成熟游戏界面模式（先用 `get_pattern_summary` 再取 Spec，最后按像素需要取截图）：
+
+- **HUD**：关键数值稳定落角（左上计时 / 右上得分与星级 / 左下速度 / 右下冲刺），星级里程碑进度条与得分同区呈现，按键提示在开局 9 秒后淡出，避免常驻壳信息过载。
+- **结算**：结果标题 → 星级奖励堆 → 星级进度与目标差额 → 分数明细 → 主操作「再来一次」；主按钮显著大于次按钮「换个项目」，且不重复展示同一句下一星提示。
+- **设计令牌**：统一 `TOKENS`（底色、文本、金色、圆角、边距）与三项运动主题色，保证菜单 / HUD / 结算一致。
+- **菜单卡片**：未挑战项目显示「目标 X 分起 ★」，把星级目标前置。
+
+GamRef 远程 MCP 已写入 `~/.workbuddy/mcp.json`（`https://gamref.com/api/mcp`）；该服务为 Pro + OAuth 登录，未授权时端点返回 401。完成 OAuth 授权后，可在 WorkBuddy 中调用 `get_pattern_summary` / `find_patterns` / `get_screen_spec` 等工具继续按真实上线案例做第二轮 UI 对齐。
+
 ## 资源署名
 
 - BGM：CC0（详见 `assets/audio/BGM_CREDITS.txt`）
@@ -95,7 +106,7 @@ Remove-Item 'E:\GODOT\appdata\Godot\app_userdata\峰境狂飙 Ridge Rush\ridge_s
 & 'E:\GODOT\Godot_v4.8-stable_win64_console.exe' --path 'E:\GODOT\RidgeRush' --script res://tests/smoke_runner.gd
 ```
 
-最新结果：**37 PASS / 0 FAIL**，覆盖菜单三卡片与循环选择、三项运动的倒计时/跳台起飞/空中特技/干净落地/分数/结算/星级、摔倒与检查点重生、翼装横滚/穿环、存档持久化与返回菜单累计星数。
+最新结果：**37 PASS / 0 FAIL**（状态驱动判定，避免帧率波动导致跳台/摔倒用例偶发误判），覆盖菜单三卡片与循环选择、三项运动的倒计时/跳台起飞/空中特技/干净落地/分数/结算/星级、摔倒与检查点重生、翼装横滚/穿环、存档持久化与返回菜单累计星数。
 
 ## 导出 Windows 版
 

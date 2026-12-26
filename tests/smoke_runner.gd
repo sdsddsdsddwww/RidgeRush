@@ -185,15 +185,17 @@ func _run() -> void:
 		await _wait_until(func() -> bool: return main.rider.on_ground, 2.0)
 		await _wait(0.1)
 
-	# crash test: half flip on purpose
+	# crash test: half flip on purpose (state-driven so frame pacing cannot skip the jump edge)
 	await _release_all()
-	await _wait(0.25)
+	await _wait_until(func() -> bool: return main.rider.on_ground and main.rider.crash_timer <= 0.0, 3.0)
+	await _wait(0.12)
 	var pre_respawns: int = main.rider.respawns
 	var pre_tricks: int = main.trick_pts
+	await _wait_until(func() -> bool: return main.rider.on_ground, 1.0)
 	await _tap("rr_jump")
-	await _wait(0.04)
+	await _wait_until(func() -> bool: return not main.rider.on_ground, 0.5)
 	Input.action_press("rr_brake")
-	await _wait(0.55)
+	await _wait_until(func() -> bool: return main.rider.flip_acc >= 205.0 or main.rider.crash_timer > 0.0, 1.5)
 	Input.action_release("rr_brake")
 	await _wait_until(func() -> bool: return main.rider.crash_timer > 0.0 or main.rider.on_ground, 2.5)
 	await _wait(0.1)
